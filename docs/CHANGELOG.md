@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 3.1.0 — authorized stable target
+
+The owner approved this compatible minor scope on 13 December 2026, conditional
+on all final-source release gates. It includes the bounded storage, Apache guard
+and static-template changes reviewed below. See [upgrade and acceptance](releases/3.1.0.md).
+The stable version label is not a publication or production-readiness receipt.
+
 ## 3.1.0-rc.1 — review candidate
 
 Proposed stable version: 3.1.0. Publication approval and final-source acceptance

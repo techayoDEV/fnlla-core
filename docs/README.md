@@ -1,7 +1,7 @@
 # FNLLA Core Documentation
 
 Development target: [Core 3.1.0 review](releases/3.1.0.md), source candidate
-`3.1.0-rc.1`. New storage limits and static templates are not stable availability.
+`3.1.0`. New storage limits and static templates are not stable availability.
 
 - [Runtime reliability and migration contracts (Core 2.7.0)](framework/RUNTIME-RELIABILITY.md)
 
