@@ -52,11 +52,11 @@ function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-function zip(files) {
+function zip(files, version = '3.0.0') {
   const local = [], central = [];
   let offset = 0;
   for (const [name, bytes] of files) {
-    const filename = Buffer.from('fnlla-core-3.0.0/' + name), crc = crc32(bytes);
+    const filename = Buffer.from('fnlla-core-' + version + '/' + name), crc = crc32(bytes);
     const header = Buffer.alloc(30);
     header.writeUInt32LE(0x04034b50); header.writeUInt16LE(20, 4); header.writeUInt32LE(crc, 14);
     header.writeUInt32LE(bytes.length, 18); header.writeUInt32LE(bytes.length, 22); header.writeUInt16LE(filename.length, 26);
@@ -73,18 +73,18 @@ function zip(files) {
   return Buffer.concat([...local, directory, end]);
 }
 
-function packageFiles(source, changes = {}, payload = new Map()) {
-  const provenance = { version: '3.0.0', base_commit: source, channel: 'stable', release_approved: true, workspace_dirty: false, ...changes };
-  const metadata = { package: 'techayodev/fnlla-core', version: '3.0.0', channel: 'stable', release_approved: true, source: { commit: source } };
+function packageFiles(source, changes = {}, payload = new Map(), version = '3.0.0') {
+  const provenance = { version, base_commit: source, channel: 'stable', release_approved: true, workspace_dirty: false, ...changes };
+  const metadata = { package: 'techayodev/fnlla-core', version, channel: 'stable', release_approved: true, source: { commit: source } };
   const files = new Map(payload);
-  files.set('VERSION', Buffer.from('3.0.0\n')); files.set('FNLLA-PROVENANCE.json', canonical(provenance));
+  files.set('VERSION', Buffer.from(version + '\n')); files.set('FNLLA-PROVENANCE.json', canonical(provenance));
   files.set('FNLLA-PACKAGE.json', canonical(metadata));
   files.set('FNLLA-MANIFEST.sha256', Buffer.from([...files].map(([name, bytes]) => digest(bytes) + '  ' + name + '\n').join('')));
   return files;
 }
 const stablePackage = (source, changes = {}) => zip(packageFiles(source, changes));
 
-async function fixture(t) {
+async function fixture(t, version = '3.0.0') {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'fnlla-local-ci-test-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const sourceRoot = path.join(root, 'source'), evidenceRoot = path.join(root, 'evidence'), trust = path.join(root, 'controller');
@@ -95,7 +95,7 @@ async function fixture(t) {
   await fs.writeFile(path.join(sourceRoot, 'scripts/check-release-ci.py'), 'import json\nprint(json.dumps(' + JSON.stringify(NAMES) + '))\n');
   await fs.writeFile(path.join(sourceRoot, '.github/workflows/quality.yml'), 'name: Synthetic maintainer fixture\n');
   await fs.writeFile(path.join(sourceRoot, 'composer.lock'), '{}\n');
-  await fs.writeFile(path.join(sourceRoot, 'VERSION'), '3.0.0\n');
+  await fs.writeFile(path.join(sourceRoot, 'VERSION'), version + '\n');
   const policy = { schema: 'fnlla.local-ci.policy.v1', repository: 'techayoDEV/fnlla-core', required_checks: NAMES,
     check_prefix: 'Local CI / ', workflow_path: '.github/workflows/quality.yml', lock_path: 'composer.lock',
     adapter_paths: ['scripts/local-ci/receipt.mjs', 'scripts/local-ci/lib/receipt.mjs', 'scripts/check-release-ci.py'],
@@ -142,12 +142,12 @@ async function fixture(t) {
       result: { path: resultName }, evidence: [await descriptor(logName, log), await descriptor(resultName, report)] });
   }
   const payload = committedPayload(sourceRoot);
-  const packaged = packageFiles(source, {}, payload), artifact = zip(packaged);
+  const packaged = packageFiles(source, {}, payload, version), artifact = zip(packaged, version);
   const artifactDescriptors = {};
   for (const [platform, checkName] of [['linux', 'Package on ubuntu-latest'], ['windows', 'Package on windows-latest']]) {
     const check = checks.find(item => item.name === checkName), directory = path.posix.dirname(check.result.path);
-    const originals = new Map([['fnlla-core-3.0.0.zip', artifact],
-      ['fnlla-core-3.0.0.zip.sha256', Buffer.from(digest(artifact) + '  fnlla-core-3.0.0.zip\n')],
+    const originals = new Map([[`fnlla-core-${version}.zip`, artifact],
+      [`fnlla-core-${version}.zip.sha256`, Buffer.from(digest(artifact) + `  fnlla-core-${version}.zip\n`)],
       ...['FNLLA-PROVENANCE.json', 'FNLLA-PACKAGE.json', 'FNLLA-MANIFEST.sha256'].map(name => [name, packaged.get(name)])]);
     const report = JSON.parse(await fs.readFile(path.join(evidenceRoot, check.result.path), 'utf8'));
     report.artifacts = {};
@@ -186,6 +186,20 @@ test('signed latest exact-source receipt verifies all 15 checks and stable origi
   assert.equal(verified.checks.length, 15);
   assert.equal(verified.publication_checks.app_id, 123456);
   assert.equal(verified.publication_checks.names.every(name => name.startsWith('Local CI / ')), true);
+});
+
+test('a later stable version remains bound to its committed VERSION and original package jobs', async t => {
+  const f = await fixture(t, '3.1.0');
+  await seal(f.options);
+  assert.equal((await verify(f.options)).output.checks.length, 15);
+});
+
+test('stable package roots and metadata cannot choose a different expected source version', () => {
+  const source = 'a'.repeat(40);
+  const bytes = zip(packageFiles(source, {}, new Map(), '3.1.0'), '3.1.0');
+  assert.equal(stableZip(bytes, source, null, '3.1.0').version, '3.1.0');
+  assert.throws(() => stableZip(bytes, source, null, '3.0.0'), /package root/);
+  assert.throws(() => stableZip(bytes, source, null, '3.1.0-rc.1'), /exact committed stable version/);
 });
 
 test('synthetic packages use committed LF blobs while the checkout retains CRLF bytes', async t => {

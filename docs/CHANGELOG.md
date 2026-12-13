@@ -4,6 +4,9 @@
 
 ## 3.1.0 — authorized stable target
 
+- Bind signed native CI package identity to the exact committed stable VERSION
+  instead of the historical 3.0.0 label, preserving all source and approval gates.
+
 The owner approved this compatible minor scope on 13 December 2026, conditional
 on all final-source release gates. It includes the bounded storage, Apache guard
 and static-template changes reviewed below. See [upgrade and acceptance](releases/3.1.0.md).
