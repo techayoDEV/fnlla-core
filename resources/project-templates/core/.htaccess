@@ -1,0 +1,5 @@
+# Keep the application's private tree inaccessible if its parent or root is served.
+# The production DocumentRoot must still point to public/.
+Options -Indexes
+RewriteEngine On
+RewriteRule !^public(?:/|$) - [F,L]

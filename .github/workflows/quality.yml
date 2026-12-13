@@ -189,6 +189,8 @@ jobs:
           sudo apt-get install -y apache2 libapache2-mod-php
       - name: Verify upload guards over HTTP
         run: python3 scripts/test-upload-http.py resources/project-templates/core/public
+      - name: Verify private application files over HTTP
+        run: python3 scripts/test-private-http.py resources/project-templates/core
 
   required:
     name: PHP ${{ matrix.php }}

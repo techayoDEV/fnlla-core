@@ -1,5 +1,33 @@
 # FNLLA Core Changelog
 
+## Unreleased
+
+## 3.1.0-rc.1 — review candidate
+
+Proposed stable version: 3.1.0. Publication approval and final-source acceptance
+remain outstanding. See [scope, upgrade and limits](releases/3.1.0.md).
+
+- Bound legacy PHP cache validation to 64 nesting levels and 100,000 visited
+  values, rejecting recursive/repeated reference graphs and objects safely.
+  File cache reads/writes default to an 8 MiB configurable limit; oversized
+  counters fail closed. Queue job reads enforce the existing 2 MiB bound during
+  reading; idempotency records are bounded to 64 KiB and cursors to 70 bytes.
+  Oversized cursors fail before housekeeping changes receipts or cursor state.
+
+- Allow the emergency response to reuse an application-owned static 503 template
+  with explicit message markers, escaped messages and bounded reads. Missing,
+  malformed, oversized or symlinked templates retain the built-in response.
+  Valid templates through the 1 MiB boundary render independently of regular
+  expression backtracking limits.
+
+- Generated applications include an Apache private-tree guard at their root,
+  public dotfile denial and directory-listing denial. With Apache 2.4/mod_rewrite
+  and enabled overrides, private files stay denied even if the application or its
+  parent is accidentally used as the document root. Serve only `public/` and
+  preserve both `.htaccess` files. Existing applications must adopt the guards
+  explicitly; immutable Core 3.0.0 artifacts and runtime APIs are unchanged.
+  Real Apache/PHP tests cover all three document roots and public-route controls.
+
 ## 3.0.0 — 2026-10-20
 
 - Harden Core 3 after owner review: selected live fields have

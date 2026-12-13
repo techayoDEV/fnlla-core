@@ -177,6 +177,8 @@ foreach ([".env.example", "nested/.env.example", "config/app.php", "composer.loc
 }
 
 assert_true(is_file($target . "/public/.htaccess"), "Core project Apache upload boundary missing.");
+assert_same(file_get_contents($root . '/resources/project-templates/core/.htaccess'),
+    file_get_contents($target . '/.htaccess'), 'Core export must retain its private-tree Apache guard.');
 assert_true(str_contains((string) file_get_contents($target . "/public/.htaccess"), "^uploads/"),
     "Core project Apache upload boundary was not exported.");
 assert_true(is_file($target . "/fnlla"), "Core project CLI launcher missing.");

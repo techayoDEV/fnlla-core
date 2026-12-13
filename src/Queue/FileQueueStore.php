@@ -242,9 +242,13 @@ final class FileQueueStore implements ReliableQueueStoreInterface
 
     private function read(string $file): array
     {
-        if (is_link($file) || filesize($file) > 2097152) { throw new QueuePayloadException("Unsafe queued job file."); }
+        if (is_link($file)) { throw new QueuePayloadException("Unsafe queued job file."); }
+        $contents = @file_get_contents($file, false, null, 0, 2097153);
+        if (!is_string($contents) || strlen($contents) > 2097152) {
+            throw new QueuePayloadException("Unsafe queued job file.");
+        }
         try {
-            $payload = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+            $payload = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $exception) {
             throw new QueuePayloadException("Invalid queued job JSON.", 0, $exception);
         }
@@ -331,7 +335,14 @@ final class FileQueueStore implements ReliableQueueStoreInterface
             sort($files);
             $cursorPath = $this->directory . DIRECTORY_SEPARATOR . ".idempotency-prune-cursor";
             if (is_link($cursorPath)) { throw new RuntimeException("Unsafe housekeeping cursor."); }
-            $cursor = is_file($cursorPath) ? trim((string) file_get_contents($cursorPath)) : "";
+            $cursorBytes = is_file($cursorPath) ? @file_get_contents($cursorPath, false, null, 0, 71) : '';
+            if (!is_string($cursorBytes) || strlen($cursorBytes) > 70) {
+                throw new RuntimeException('Housekeeping cursor exceeds the size limit or is unreadable.');
+            }
+            $cursor = trim($cursorBytes);
+            if ($cursor !== '' && preg_match('/^[a-f0-9]{64}\.json$/D', $cursor) !== 1) {
+                throw new RuntimeException('Invalid housekeeping cursor.');
+            }
             $remaining = array_values(array_filter($files, static fn (string $file): bool => basename($file) > $cursor));
             $batch = array_slice($remaining === [] ? $files : $remaining, 0, $limit);
             $removed = 0;
@@ -376,13 +387,18 @@ final class FileQueueStore implements ReliableQueueStoreInterface
         if (!is_file($path) || is_link($path)) {
             return [];
         }
-        $record = json_decode((string) file_get_contents($path), true);
+        $contents = @file_get_contents($path, false, null, 0, 65537);
+        if (!is_string($contents) || strlen($contents) > 65536) {
+            throw new RuntimeException('Queue idempotency record exceeds the size limit or is unreadable.');
+        }
+        $record = json_decode($contents, true);
         return is_array($record) ? $record : [];
     }
 
     private function writeIdempotency(string $path, array $record): void
     {
         $json = json_encode($record, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if (strlen($json) > 65536) { throw new RuntimeException('Queue idempotency record exceeds the size limit.'); }
         $temporary = tempnam(dirname($path), ".idempotency-");
         if ($temporary === false) {
             throw new RuntimeException("Cannot stage queue idempotency record.");

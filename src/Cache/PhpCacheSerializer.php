@@ -32,14 +32,17 @@ final class PhpCacheSerializer implements CacheSerializerInterface
     {
         $decoded = @unserialize($payload, [
             "allowed_classes" => false,
+            "max_depth" => 64,
         ]);
 
-        return is_array($decoded) && !$this->containsObject($decoded) ? $decoded : null;
+        $budget = 100000;
+        return is_array($decoded) && !$this->containsUnsafeValue($decoded, 0, $budget) ? $decoded : null;
     }
 
-    private function containsObject(mixed $value): bool
+    private function containsUnsafeValue(mixed $value, int $depth, int &$budget): bool
     {
-        if (is_object($value)) {
+        // References can create cycles or exponentially repeated array branches.
+        if (--$budget < 0 || $depth > 64 || is_object($value)) {
             return true;
         }
 
@@ -48,7 +51,7 @@ final class PhpCacheSerializer implements CacheSerializerInterface
         }
 
         foreach ($value as $item) {
-            if ($this->containsObject($item)) {
+            if ($this->containsUnsafeValue($item, $depth + 1, $budget)) {
                 return true;
             }
         }

@@ -4,6 +4,30 @@ Current contract target: Core 2.8.0. Atomic admission was introduced in 2.4.0;
 older immutable packages remain unchanged. The lock-stripe migration below
 applies when upgrading from 2.6.0.
 
+## Unreleased bounded file storage
+
+Development source bounds reads before decoding; published artifacts are unchanged.
+File cache uses `cache.file_max_bytes` (default `8388608`, 8 MiB), a positive
+integer below `PHP_INT_MAX`, resolved when constructing the store. Reads consume
+at most the limit plus one byte. Oversized ordinary entries are cache misses;
+oversized counters throw, preserving rate-limit admission safety. Oversized
+writes throw before staging and preserve the old entry. Applications needing
+larger valid entries must set the trusted limit explicitly before upgrading.
+
+The legacy PHP cache reader still blocks objects. It additionally rejects graphs
+exceeding 64 nesting levels or 100,000 visited values, including cycles and
+excessively repeated references. Existing scalar-array formats remain supported
+within these limits; regenerate rejected cache values rather than migrating them.
+
+File queue jobs retain their 2 MiB limit, now enforced during the read rather
+than by an earlier file-size check. Idempotency receipts have a 64 KiB read/write
+limit and fail on oversized or unreadable existing files; do not interpret them
+as absent completion guards. Housekeeping cursors allow at most 70 bytes and read
+one extra byte to reject oversized content, including valid filename prefixes.
+They must match the generated receipt filename format. Back up and inspect unexpected
+receipts before repair; deleting them can permit duplicate external effects.
+These limits do not alter queue envelopes or the at-least-once delivery contract.
+
 ## Long-running jobs
 
 The built-in file and Redis queue stores renew the processing idempotency marker

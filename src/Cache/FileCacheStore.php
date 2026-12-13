@@ -25,6 +25,7 @@ use RuntimeException;
 final class FileCacheStore implements CacheStoreInterface, RateLimitStoreInterface, PrunableCacheStoreInterface
 {
     private string $lockProtocol;
+    private int $maxBytes;
     public function __construct(
         private string $directory,
         private ?CacheSerializerInterface $serializer = null,
@@ -35,6 +36,11 @@ final class FileCacheStore implements CacheStoreInterface, RateLimitStoreInterfa
             throw new RuntimeException("Cannot create cache directory.");
         }
         $this->directory = (string) realpath($this->directory);
+        $maxBytes = config('cache.file_max_bytes', 8388608);
+        if (!is_int($maxBytes) || $maxBytes < 1 || $maxBytes >= PHP_INT_MAX) {
+            throw new RuntimeException('Invalid file-cache byte limit.');
+        }
+        $this->maxBytes = $maxBytes;
         $this->lockProtocol = (string) config('cache.file_lock_protocol', 'striped');
         if (!in_array($this->lockProtocol, ['striped', 'legacy'], true)) { throw new RuntimeException('Unsupported file-cache lock protocol.'); }
 
@@ -159,10 +165,14 @@ final class FileCacheStore implements CacheStoreInterface, RateLimitStoreInterfa
             return null;
         }
 
-        $contents = @file_get_contents($path);
+        $contents = @file_get_contents($path, false, null, 0, $this->maxBytes + 1);
 
         if (!is_string($contents)) {
             throw new RuntimeException("Cannot read cache entry.");
+        }
+        if (strlen($contents) > $this->maxBytes) {
+            if ($strict) { throw new RuntimeException('Cache counter exceeds the size limit.'); }
+            return null;
         }
 
         $payload = $this->serializer?->unserialize($contents);
@@ -199,6 +209,9 @@ final class FileCacheStore implements CacheStoreInterface, RateLimitStoreInterfa
             throw new RuntimeException("Cache entries cannot be symbolic links.");
         }
         $contents = $this->serializer?->serialize($payload) ?? "";
+        if (strlen($contents) > $this->maxBytes) {
+            throw new RuntimeException('Cache entry exceeds the size limit.');
+        }
         $temporary = @tempnam($this->directory, ".cache-");
         if ($temporary === false) {
             throw new RuntimeException("Cannot stage cache entry.");

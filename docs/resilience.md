@@ -14,6 +14,27 @@ errors, isolated instrumentation and the generic emergency entry guard provide
 baseline protection. Resilience means preserving available functionality while
 reporting broken functionality honestly; it does not guarantee uptime.
 
+## Application emergency template (unreleased)
+
+In development source, `StaticFallbackExporter::emergency()` can reuse
+`public/emergency/503.html` without loading views or bootstrapping the application.
+This addition is not part of the already released Core artifacts. Existing
+generated templates have no message markers and keep the built-in response.
+
+To opt in, provide trusted static HTML containing exactly one ordered pair:
+`<!-- emergency-message -->Unavailable<!-- /emergency-message -->`.
+Only the content between these markers is replaced with the HTML-escaped message.
+The remaining template is application-owned public content: do not include
+secrets, dynamic PHP or assumptions about an available database or asset server.
+
+The public root must already be defined as `PUBLIC_ROOT`, and the existing
+`public_path()` helper must be available. Missing or unreadable files, templates
+over 1 MiB, malformed/repeated markers and symlinks at the emergency directory or
+template use the unchanged built-in HTML. Keep the public tree deployment-owned;
+this is not a sandbox for writable or untrusted ancestor directories. Remove
+the markers or template to return to the built-in response. This method returns
+HTML; the caller still owns HTTP status and headers.
+
 ## Request flow
 
 ```mermaid
