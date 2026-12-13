@@ -49,6 +49,12 @@ sequence and current run/ref/source/status are release authority inputs.
 
 ## Controller sequence
 
+The signed gate resolves the expected stable package version from `VERSION` in
+the exact source commit. Original package-job filenames, ZIP root, archived
+VERSION, metadata and provenance must all match it. A newer stable version does
+not waive approval, clean-source, full payload, signature or fifteen-check rules;
+prerelease syntax is rejected by this stable publication gate.
+
 Use a clean checkout of the exact target source. Choose `--purpose pull-request`
 only for the committed policy's approved release ref; choose `--purpose release`
 only for actual remote main. Use a new run ID, evidence directory and output

@@ -1,5 +1,8 @@
 # FNLLA Core Documentation
 
+Development target: [Core 3.1.0 review](releases/3.1.0.md), source candidate
+`3.1.0`. New storage limits and static templates are not stable availability.
+
 - [Runtime reliability and migration contracts (Core 2.7.0)](framework/RUNTIME-RELIABILITY.md)
 
 - [Application snapshot primitives (Core 2.7.0)](framework/APPLICATION-SNAPSHOTS.md)
@@ -11,7 +14,7 @@ coding agents can inspect together. The developer remains responsible for
 direction, decisions and changes; Core requires no AI model or provider at
 runtime.
 
-This edition documents the published **Core 3.0.0 stable** release. Read its
+The published baseline is **Core 3.0.0 stable**. Read its
 [migration and limits](releases/3.0.0.md). Install the matching
 [official immutable release](https://github.com/techayoDEV/fnlla-core/releases/tag/v3.0.0)
 and preserve its lock. Documentation updates do not replace released package bytes.

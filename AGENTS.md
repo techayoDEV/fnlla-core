@@ -1,5 +1,18 @@
 # FNLLA Core Maintainer Contract
 
+## Authorized Core 3.1 and Framework 5.3 sequence
+
+On 2026-12-13 the owner explicitly approved the scope in the maintained Core
+3.1.0 and Framework 5.3.0 release reviews and authorized source pushes, required
+CI configuration, integration, tags and publication only after complete required
+acceptance. Release Core 3.1.0 first, verify its original official artifact and
+installation, then adopt it through Framework's canonical lock and complete the
+separate Framework 5.3.0 gates. Core retains its protected-integration, complete
+15-check, independently trusted signed native CI and final-main identity rules.
+This authority does not authorize bypasses, weaker coverage, paid operations,
+website/catalogue changes, deployment, visibility or licence changes. Source
+approval flags record this human scope decision; tests alone grant no authority.
+
 ```yaml
 schema: fnlla.agent_contract.v1
 repository: fnlla-core

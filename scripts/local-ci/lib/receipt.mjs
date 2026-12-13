@@ -42,7 +42,11 @@ function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-export function stableZip(bytes, source, expectedSource = null) {
+export function stableZip(bytes, source, expectedSource = null, expectedVersion = '3.0.0') {
+  // Retain the historical direct-call default; release verification always binds
+  // this value explicitly to VERSION from the exact committed source.
+  requireThat(typeof expectedVersion === 'string' && /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(expectedVersion), 'Expected an exact committed stable version.');
+  const prefix = `fnlla-core-${expectedVersion}/`;
   // The maintained deterministic Core builder emits STORE ZIPs, without ZIP64,
   // encryption, links, descriptors or comments. No artifact code is executed.
   requireThat(bytes.length >= 22 && bytes.length <= 64 * 1024 * 1024, 'Invalid stable ZIP size.');
@@ -60,8 +64,8 @@ export function stableZip(bytes, source, expectedSource = null) {
     const mode = bytes.readUInt32LE(cursor + 38) >>> 16;
     requireThat((flags & ~0x800) === 0 && method === 0 && compressed === size && (mode & 0xf000) !== 0xa000 && cursor + 46 + nameLength + extraLength + commentLength <= end, 'Unsupported compression, link or ZIP entry flags.');
     const name = bytes.subarray(cursor + 46, cursor + 46 + nameLength).toString('utf8');
-    requireThat(/^fnlla-core-3\.0\.0\/[A-Za-z0-9_.+-]+(?:\/[A-Za-z0-9_.+-]+)*$/.test(name), 'Unexpected stable package root or unsafe ZIP name.');
-    const relative = name.slice('fnlla-core-3.0.0/'.length);
+    requireThat(name.startsWith(prefix) && /^[A-Za-z0-9_.+-]+(?:\/[A-Za-z0-9_.+-]+)*$/.test(name.slice(prefix.length)), 'Unexpected stable package root or unsafe ZIP name.');
+    const relative = name.slice(prefix.length);
     relativeName(relative);
     requireThat(!files.has(relative) && offset + 30 <= directory && bytes.readUInt32LE(offset) === 0x04034b50, 'Duplicate ZIP member or invalid local entry.');
     const localNameLength = bytes.readUInt16LE(offset + 26), localExtraLength = bytes.readUInt16LE(offset + 28);
@@ -78,7 +82,7 @@ export function stableZip(bytes, source, expectedSource = null) {
   requireThat(ranges[0][0] === 0 && ranges.at(-1)[1] === directory && ranges.every((range, index) => index === 0 || range[0] === ranges[index - 1][1]), 'ZIP local entries overlap or contain unaccounted bytes.');
   const getJson = name => { requireThat(files.has(name), 'Required stable package metadata is missing.'); return JSON.parse(files.get(name).toString('utf8')); };
   const provenance = getJson('FNLLA-PROVENANCE.json'), metadata = getJson('FNLLA-PACKAGE.json');
-  requireThat(files.get('VERSION')?.toString('utf8').trim() === '3.0.0' && provenance.version === '3.0.0' && metadata.version === '3.0.0' && provenance.channel === 'stable' && metadata.channel === 'stable' && provenance.release_approved === true && metadata.release_approved === true && provenance.workspace_dirty === false && provenance.base_commit === source && metadata.source?.commit === source && metadata.package === 'techayodev/fnlla-core', 'Stable package source, approval or version is invalid.');
+  requireThat(files.get('VERSION')?.toString('utf8').trim() === expectedVersion && provenance.version === expectedVersion && metadata.version === expectedVersion && provenance.channel === 'stable' && metadata.channel === 'stable' && provenance.release_approved === true && metadata.release_approved === true && provenance.workspace_dirty === false && provenance.base_commit === source && metadata.source?.commit === source && metadata.package === 'techayodev/fnlla-core', 'Stable package source, approval or version is invalid.');
   requireThat(files.has('FNLLA-MANIFEST.sha256'), 'Stable package manifest is absent.');
   const manifest = new Map();
   for (const line of files.get('FNLLA-MANIFEST.sha256').toString('utf8').trimEnd().split('\n')) {
@@ -92,7 +96,7 @@ export function stableZip(bytes, source, expectedSource = null) {
     const generated = new Set(['FNLLA-PROVENANCE.json', 'FNLLA-PACKAGE.json', 'FNLLA-MANIFEST.sha256']);
     requireThat(files.size === expectedSource.size + generated.size && [...expectedSource].every(([name, data]) => files.has(name) && files.get(name).equals(data)), 'Stable package payload differs from the exact committed source blobs.');
   }
-  return { version: '3.0.0', source_commit: source, archive_sha256: digest(bytes), manifest_sha256: digest(files.get('FNLLA-MANIFEST.sha256')), file_count: files.size };
+  return { version: expectedVersion, source_commit: source, archive_sha256: digest(bytes), manifest_sha256: digest(files.get('FNLLA-MANIFEST.sha256')), file_count: files.size };
 }
 
 function sourcePayload(context) {
@@ -255,7 +259,9 @@ export async function loadContext(options) {
     workflow: bound(policy.workflow_path, contractBytes.get(policy.workflow_path)),
     lock: bound(policy.lock_path, contractBytes.get(policy.lock_path)),
     adapters: policy.adapter_paths.map(name => bound(name, contractBytes.get(name))).sort((a, b) => a.path.localeCompare(b.path)) };
-  return { options, sourceRoot, evidenceRoot, policyRoot, policyPath, latestPath, controller, controllerPolicyHash: digest(external.bytes), publicKey, policy, policyHash: digest(policyBytes), required, sourceRef, bindings, sourceTree: git(sourceRoot, ['rev-parse', 'HEAD^{tree}']) };
+  const version = gitBlobs(sourceRoot, options.source, ['VERSION']).get('VERSION').toString('utf8').trim();
+  requireThat(/^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/.test(version), 'The signed release gate requires an exact committed stable VERSION.');
+  return { options, sourceRoot, evidenceRoot, policyRoot, policyPath, latestPath, controller, controllerPolicyHash: digest(external.bytes), publicKey, policy, policyHash: digest(policyBytes), required, sourceRef, bindings, version, sourceTree: git(sourceRoot, ['rev-parse', 'HEAD^{tree}']) };
 }
 
 async function evidenceFile(context, descriptor) {
@@ -343,10 +349,10 @@ async function validateReceipt(context, receipt, options = {}) {
   requireThat(linux.length > 0 && linux.equals(windows), 'Original Windows and Linux package ZIPs must be byte-identical.');
   requireThat(receipt.artifacts.linux.path.endsWith('.zip') && receipt.artifacts.windows.path.endsWith('.zip'), 'Expected original package ZIP artifacts.');
   for (const [platform, name] of [['linux', 'Package on ubuntu-latest'], ['windows', 'Package on windows-latest']]) {
-    const original = actualResults.get(name)?.artifacts?.['fnlla-core-3.0.0.zip'];
+    const original = actualResults.get(name)?.artifacts?.[`fnlla-core-${context.version}.zip`];
     requireThat(original && original.sha256 === receipt.artifacts[platform].sha256 && original.size === receipt.artifacts[platform].size, 'Signed ZIP identity differs from the actual matching platform package job.');
   }
-  stableZip(linux, receipt.source_commit, sourcePayload(context));
+  stableZip(linux, receipt.source_commit, sourcePayload(context), context.version);
   return receipt;
 }
 

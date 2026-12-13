@@ -55,6 +55,6 @@
   },
   "allowed_refs": {
     "release": "refs/heads/main",
-    "pull-request": "refs/heads/release/core-3.0.0"
+    "pull-request": "refs/heads/release/core-3.1.0"
   }
 }

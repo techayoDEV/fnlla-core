@@ -36,6 +36,22 @@ final class StaticFallbackExporter
     public static function emergency(string $message = 'The service is temporarily unavailable. Please try again shortly.'): string
     {
         $message = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        // Application-owned static HTML works without a container or view engine.
+        if (function_exists('public_path') && defined('PUBLIC_ROOT')) {
+            $directory = public_path('emergency');
+            $template = $directory . '/503.html';
+            if (!is_link($directory) && !is_link($template) && is_file($template)) {
+                $html = @file_get_contents($template, false, null, 0, 1048577);
+                $start = '<!-- emergency-message -->';
+                $end = '<!-- /emergency-message -->';
+                if (is_string($html) && strlen($html) <= 1048576
+                    && substr_count($html, $start) === 1 && substr_count($html, $end) === 1
+                    && strpos($html, $end) > strpos($html, $start)) {
+                    return substr($html, 0, strpos($html, $start)) . $message
+                        . substr($html, strpos($html, $end) + strlen($end));
+                }
+            }
+        }
         return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Service unavailable</title><body><main><h1>We will be back shortly</h1><p>' . $message . '</p></main></body></html>';
     }
 

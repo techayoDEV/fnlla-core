@@ -1,5 +1,9 @@
 # FNLLA Core
 
+Stable source target: **3.1.0**, owner-approved on 13 December 2026 for publication
+after complete final-source acceptance. Read [scope, defaults, upgrade and remaining gates](docs/releases/3.1.0.md).
+The stable installation baseline below remains unchanged.
+
 **Core 3.0.0 stable** is published in the
 [official v3.0.0 release](https://github.com/techayoDEV/fnlla-core/releases/tag/v3.0.0).
 The owner authorized this exact release, and its final-source gates and official

@@ -25,6 +25,15 @@ Keep `public/uploads` non-executable in production. The included Apache
 equivalent deny rule before the PHP handler on other web servers. Existing
 uploads with script extensions should be reviewed before deployment.
 
+Serve only `public/`. Preserve the root and public `.htaccess` files and enable
+`mod_rewrite` with `AllowOverride All` for this application's directory on Apache
+2.4. The root guard denies the private tree if the application or its parent is
+accidentally served; the public guard denies dotfiles and directory listing.
+These guards do not protect a host that ignores `.htaccess`, exposes a separate
+alias or has different handler rules. Verify denied private URLs and working
+public routes on the actual host before activation. Other servers need their
+own equivalent rules. Existing applications adopt these files explicitly.
+
 Application code belongs in `app/` (`App\`), routes in `routes/`, templates in `views/`.
 The core (`Fnlla\Php\`) is a separate Composer library. Do not modify `vendor/`.
 
